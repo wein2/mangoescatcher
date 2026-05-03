@@ -148,7 +148,7 @@ const player = {
   y: GROUND_Y - 100,
   w: 80,
   h: 100,
-  speed: 1000,
+  speed: 520,
   walkFrame: 0,
   walkTimer: 0,
   facing: 1,
@@ -167,6 +167,21 @@ function getBasketRect() {
     h: player.basketH
   };
 }
+
+// === Samantha (angry chaser - appears at score 100) ===
+const samantha = {
+  active: false,
+  x: -120,
+  y: GROUND_Y - 100,
+  w: 80,
+  h: 100,
+  speed: 380,
+  walkFrame: 0,
+  walkTimer: 0,
+  facing: 1,
+  bubbleBob: 0,
+  contactCooldown: 0
+};
 
 // === Trees ===
 const trees = [];
@@ -355,6 +370,227 @@ function drawBasket(bx, by) {
   // Bottom curve / shadow
   rect(bx + 6, by + 22, 88, 4, BASKET_D);
   rect(bx + 10, by + 26, 80, 2, BASKET_D);
+}
+
+// === Samantha sprite ===
+function drawSamantha() {
+  if (!samantha.active) return;
+
+  const px = samantha.x;
+  const py = samantha.y;
+  const S = 2;
+
+  ctx.save();
+  if (samantha.facing < 0) {
+    ctx.translate(px + samantha.w, py);
+    ctx.scale(-1, 1);
+  } else {
+    ctx.translate(px, py);
+  }
+
+  // Knockback flash effect
+  if (samantha.contactCooldown > 0.45) {
+    ctx.globalAlpha = 0.55;
+  }
+
+  const p = (x, y, w, h, c) => rect(x * S, y * S, w * S, h * S, c);
+  const bob = Math.floor(samantha.walkFrame) % 2 === 0 ? 0 : -2;
+
+  // Villain palette
+  const SKIN = '#ffd9b3', SKIN_D = '#e0a878';
+  const HAIR = '#1a0f0a', HAIR_L = '#3a1f15', HAIR_RED = '#8b1a1a';
+  const DRESS = '#5a2a8a', DRESS_D = '#3a1858', DRESS_L = '#8a4abb';
+  const SHOE = '#1a0808';
+
+  // Long wild hair (back)
+  p(2, 4 + bob, 36, 6, HAIR);
+  p(0, 8 + bob, 40, 8, HAIR);
+  p(-2, 14 + bob, 4, 30, HAIR);
+  p(38, 14 + bob, 4, 30, HAIR);
+  p(0, 14 + bob, 40, 24, HAIR);
+
+  // Wild loose strands
+  p(-4, 16 + bob, 2, 6, HAIR);
+  p(40, 18 + bob, 2, 6, HAIR);
+  p(-3, 26 + bob, 1, 8, HAIR_L);
+
+  // Hair tips with red anger highlights
+  p(-2, 38 + bob, 4, 8, HAIR_L);
+  p(38, 38 + bob, 4, 8, HAIR_L);
+  p(-2, 44 + bob, 4, 4, HAIR_RED);
+  p(38, 44 + bob, 4, 4, HAIR_RED);
+
+  // Face
+  p(8, 10 + bob, 24, 18, SKIN);
+  p(8, 26 + bob, 24, 2, SKIN_D);
+
+  // Messy fringe
+  p(6, 8 + bob, 28, 6, HAIR);
+  p(8, 12 + bob, 4, 4, HAIR);
+  p(20, 12 + bob, 4, 4, HAIR);
+  p(28, 12 + bob, 4, 4, HAIR);
+
+  // Angry slanted eyebrows
+  p(11, 13 + bob, 6, 1, HAIR);
+  p(12, 14 + bob, 5, 1, HAIR);
+  p(14, 15 + bob, 3, 1, HAIR);
+  p(23, 13 + bob, 6, 1, HAIR);
+  p(23, 14 + bob, 5, 1, HAIR);
+  p(23, 15 + bob, 3, 1, HAIR);
+
+  // Furious red eyes
+  p(13, 17 + bob, 3, 3, '#cc0000');
+  p(24, 17 + bob, 3, 3, '#cc0000');
+  p(14, 18 + bob, 1, 1, '#fff');
+  p(25, 18 + bob, 1, 1, '#fff');
+
+  // Wide-open shouting mouth with teeth
+  p(13, 23 + bob, 14, 6, '#1a1a1a');
+  p(14, 24 + bob, 12, 4, '#5a1a1a');
+  p(15, 24 + bob, 2, 1, '#fff');
+  p(23, 24 + bob, 2, 1, '#fff');
+
+  // Neck
+  p(16, 28 + bob, 8, 4, SKIN_D);
+
+  // Dark purple dress
+  p(6, 32, 28, 4, DRESS_L);
+  p(4, 36, 32, 22, DRESS);
+  p(4, 56, 32, 4, DRESS_D);
+  p(2, 50, 36, 10, DRESS);
+  p(2, 58, 36, 2, DRESS_D);
+
+  // Jagged dress trim pattern
+  p(8, 42, 4, 2, DRESS_D);
+  p(20, 42, 4, 2, DRESS_D);
+  p(28, 42, 4, 2, DRESS_D);
+  p(14, 50, 4, 2, DRESS_D);
+  p(24, 50, 4, 2, DRESS_D);
+
+  // Left arm at side
+  p(0, 38, 6, 14, SKIN);
+  p(0, 50, 8, 6, SKIN_D);
+
+  // Right arm RAISED with shaking fist
+  const fistShake = Math.floor(samantha.walkFrame * 2) % 2 === 0 ? 0 : 1;
+  p(34, 36, 6, 4, SKIN);
+  p(36, 30 + fistShake, 6, 8, SKIN);
+  p(38, 22 + fistShake, 6, 10, SKIN);
+  // Clenched fist
+  p(36, 16 + fistShake, 10, 8, SKIN_D);
+  p(37, 17 + fistShake, 8, 1, SKIN);
+  p(38, 19 + fistShake, 1, 2, SKIN);
+  p(40, 19 + fistShake, 1, 2, SKIN);
+  p(42, 19 + fistShake, 1, 2, SKIN);
+
+  // Legs
+  p(12, 60, 6, 8, SKIN);
+  p(22, 60, 6, 8, SKIN);
+
+  // Dark stomping shoes
+  p(10, 66, 10, 4, SHOE);
+  p(20, 66, 10, 4, SHOE);
+
+  // Anger marks above head (alternating animation)
+  if (Math.floor(samantha.bubbleBob * 3) % 2 === 0) {
+    p(2, 0 + bob, 2, 2, '#ff2020');
+    p(4, -2 + bob, 2, 2, '#ff2020');
+    p(6, 0 + bob, 2, 2, '#ff2020');
+    p(4, 2 + bob, 2, 2, '#ff2020');
+    p(3, 1 + bob, 6, 1, '#ff4040');
+  }
+
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+// === Samantha's name tag and speech bubble ===
+function drawSamanthaBubble() {
+  if (!samantha.active) return;
+
+  const cx = samantha.x + samantha.w / 2;
+
+  // Speech bubble (higher up, tail points down to head area)
+  drawSpeechBubble(cx, samantha.y - 4);
+
+  // Name tag - directly above head, below the bubble's tail
+  drawNameTag(cx, samantha.y + 2);
+}
+
+function drawNameTag(cx, bottomY) {
+  ctx.font = 'bold 11px "Courier New", monospace';
+  const text = 'Samantha';
+  const textW = ctx.measureText(text).width;
+  const w = Math.ceil(textW) + 14;
+  const h = 16;
+  let x = cx - w / 2;
+  // Clamp to canvas
+  x = Math.max(4, Math.min(W - w - 4, x));
+  const y = bottomY - h;
+
+  // Drop shadow
+  rect(x + 2, y + 3, w, h, 'rgba(0,0,0,0.4)');
+  // Black border
+  rect(x, y, w, h, '#1a1a1a');
+  // Yellow body
+  rect(x + 2, y + 2, w - 4, h - 4, '#ffd966');
+  // Highlight stripe
+  rect(x + 2, y + 2, w - 4, 2, '#ffea99');
+
+  ctx.fillStyle = '#1a1a1a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, x + w / 2, y + h / 2 + 1);
+}
+
+function drawSpeechBubble(tailX, tailEndY) {
+  const text = 'Give me back my mangoes!';
+  ctx.font = 'bold 14px "Courier New", monospace';
+  const textW = ctx.measureText(text).width;
+  const w = Math.ceil(textW) + 24;
+  const h = 30;
+
+  // Wobble animation
+  const wobble = Math.sin(samantha.bubbleBob * 1.5) * 2;
+
+  // Clamp bubble x to canvas
+  let bubbleCx = tailX;
+  bubbleCx = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, bubbleCx));
+
+  const bubbleLeft = bubbleCx - w / 2;
+  const bubbleBottom = tailEndY - 14 + wobble;
+  const bubbleTop = bubbleBottom - h;
+
+  // Tail tip clamped to within bubble width
+  const tailTipX = Math.max(bubbleLeft + 14, Math.min(bubbleLeft + w - 14, tailX));
+
+  // Drop shadow
+  rect(bubbleLeft + 4, bubbleTop + 4, w, h, 'rgba(0,0,0,0.35)');
+
+  // === Black silhouette (bubble + tail) ===
+  rect(bubbleLeft, bubbleTop, w, h, '#1a1a1a');
+  rect(tailTipX - 7, bubbleBottom, 14, 4, '#1a1a1a');
+  rect(tailTipX - 5, bubbleBottom + 4, 10, 4, '#1a1a1a');
+  rect(tailTipX - 3, bubbleBottom + 8, 6, 4, '#1a1a1a');
+  rect(tailTipX - 1, bubbleBottom + 12, 2, 2, '#1a1a1a');
+
+  // === White interior (bubble) ===
+  rect(bubbleLeft + 3, bubbleTop + 3, w - 6, h - 6, '#fff');
+  // Bridge through bottom border at tail location
+  rect(tailTipX - 5, bubbleBottom - 3, 10, 3, '#fff');
+  // White tail steps
+  rect(tailTipX - 5, bubbleBottom, 10, 4, '#fff');
+  rect(tailTipX - 3, bubbleBottom + 4, 6, 4, '#fff');
+  rect(tailTipX - 1, bubbleBottom + 8, 2, 4, '#fff');
+
+  // Highlight on bubble (top-left)
+  rect(bubbleLeft + 5, bubbleTop + 5, w - 10, 1, '#f4f4f4');
+
+  // Text
+  ctx.fillStyle = '#1a1a1a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, bubbleCx, bubbleTop + h / 2 + 1);
 }
 
 // === Tree ===
@@ -566,6 +802,58 @@ function update(dt) {
     }
   }
 
+  // === Samantha update ===
+  if (score >= 100 && !samantha.active) {
+    samantha.active = true;
+    // Spawn from off-screen, opposite side from player
+    samantha.x = player.x < W / 2 ? W + 20 : -120;
+    samantha.facing = player.x < W / 2 ? -1 : 1;
+  }
+  if (samantha.active) {
+    const playerCenter = player.x + player.w / 2;
+    const samanthaCenter = samantha.x + samantha.w / 2;
+    const dir = playerCenter > samanthaCenter ? 1 : -1;
+    samantha.facing = dir;
+
+    if (samantha.contactCooldown > 0) {
+      samantha.contactCooldown -= dt;
+      // Knockback away from player
+      samantha.x -= dir * 280 * dt;
+    } else {
+      samantha.x += dir * samantha.speed * dt;
+    }
+    samantha.x = Math.max(-150, Math.min(W + 50, samantha.x));
+
+    // Walk anim
+    samantha.walkTimer += dt;
+    if (samantha.walkTimer > 0.1) {
+      samantha.walkTimer = 0;
+      samantha.walkFrame++;
+    }
+    samantha.bubbleBob += dt * 4;
+
+    // Contact check - she steals mangoes (points)
+    if (samantha.contactCooldown <= 0) {
+      const dx = (samantha.x + samantha.w / 2) - (player.x + player.w / 2);
+      if (Math.abs(dx) < 50) {
+        score = Math.max(0, score - 20);
+        samantha.contactCooldown = 0.9;
+        flashLife = 1;
+        // Mango-steal particles
+        for (let i = 0; i < 12; i++) {
+          particles.push({
+            x: player.x + 40,
+            y: player.y + 50,
+            vx: dir * (80 + Math.random() * 180),
+            vy: -60 - Math.random() * 160,
+            life: 1,
+            color: ['#ff8c1a', '#ffd966', '#cc5c0a'][Math.floor(Math.random() * 3)]
+          });
+        }
+      }
+    }
+  }
+
   // Falling mangoes
   const basket = getBasketRect();
   for (let i = fallingMangoes.length - 1; i >= 0; i--) {
@@ -677,6 +965,9 @@ function draw() {
     }
   }
 
+  // Samantha (drawn before player so player appears in front during contact)
+  drawSamantha();
+
   // Player
   drawPlayer();
 
@@ -686,6 +977,9 @@ function draw() {
     rect(p.x - 2, p.y - 2, 4, 4, p.color);
     ctx.globalAlpha = 1;
   }
+
+  // Samantha's name tag and speech bubble (always on top)
+  drawSamanthaBubble();
 
   // Flashes
   if (flashScore > 0) {
@@ -720,6 +1014,10 @@ function resetGame() {
   fallingMangoes.length = 0;
   particles.length = 0;
   player.x = W / 2 - 40;
+  samantha.active = false;
+  samantha.x = -120;
+  samantha.contactCooldown = 0;
+  samantha.walkFrame = 0;
   createTrees();
   document.getElementById('overlay').classList.remove('show');
   lastTime = 0;
