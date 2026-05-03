@@ -148,7 +148,7 @@ const player = {
   y: GROUND_Y - 100,
   w: 80,
   h: 100,
-  speed: 520,
+  speed: 1000,
   walkFrame: 0,
   walkTimer: 0,
   facing: 1,
@@ -1008,7 +1008,7 @@ function endGame(timeUp) {
 
 function resetGame() {
   score = 0;
-  lives = 3;
+  lives = 5;
   timeLeft = 60;
   gameOver = false;
   fallingMangoes.length = 0;
