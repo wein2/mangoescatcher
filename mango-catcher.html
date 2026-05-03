@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>🥭 Mango Catcher</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: linear-gradient(180deg, #2d4a6b 0%, #1a2e44 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    padding: 12px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  h1 {
+    color: #ffd966;
+    text-shadow: 3px 3px 0 #5a3a1a, 6px 6px 0 rgba(0,0,0,0.3);
+    font-size: clamp(20px, 5vw, 32px);
+    margin-bottom: 8px;
+    letter-spacing: 2px;
+  }
+  .hud {
+    display: flex;
+    gap: clamp(12px, 4vw, 32px);
+    color: white;
+    text-shadow: 2px 2px 0 #5a3a1a;
+    font-size: clamp(14px, 3vw, 22px);
+    font-weight: bold;
+    margin-bottom: 8px;
+    background: rgba(0,0,0,0.3);
+    padding: 8px 20px;
+    border-radius: 4px;
+    border: 2px solid #5a3a1a;
+  }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 800px;
+  }
+  canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    border: 4px solid #5a3a1a;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5), inset 0 0 0 2px #8b5523;
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #87CEEB;
+  }
+  .controls {
+    margin-top: 10px;
+    color: #ffd966;
+    text-shadow: 1px 1px 0 #5a3a1a;
+    font-size: clamp(11px, 2.5vw, 14px);
+    text-align: center;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.75);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    color: white;
+    text-align: center;
+    border: 4px solid #5a3a1a;
+  }
+  .overlay.show { display: flex; }
+  .overlay h2 {
+    font-size: clamp(28px, 6vw, 48px);
+    text-shadow: 3px 3px 0 #5a3a1a;
+    margin-bottom: 12px;
+    color: #ffd966;
+  }
+  .overlay p {
+    font-size: clamp(16px, 3vw, 22px);
+    text-shadow: 2px 2px 0 #5a3a1a;
+    margin-bottom: 8px;
+  }
+  button {
+    margin-top: 20px;
+    padding: 14px 32px;
+    font-size: clamp(16px, 3vw, 22px);
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    background: #ff8c1a;
+    color: white;
+    border: 4px solid #5a3a1a;
+    cursor: pointer;
+    text-shadow: 2px 2px 0 #5a3a1a;
+    box-shadow: 0 4px 0 #5a3a1a;
+    transition: transform 0.05s;
+  }
+  button:hover { background: #ffa84a; }
+  button:active { transform: translateY(4px); box-shadow: 0 0 0 #5a3a1a; }
+</style>
+</head>
+<body>
+  <h1>🥭 MANGO CATCHER 🥭</h1>
+  <div class="hud">
+    <span>SCORE: <span id="score">0</span></span>
+    <span>❤️ <span id="lives">3</span></span>
+    <span>⏱ <span id="time">60</span></span>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="game" width="800" height="500"></canvas>
+    <div class="overlay" id="overlay">
+      <h2 id="overlay-title">Game Over</h2>
+      <p id="overlay-score">Score: 0</p>
+      <p id="overlay-msg" style="font-size: 16px; opacity: 0.8;">Catch as many as you can!</p>
+      <button onclick="resetGame()">PLAY AGAIN</button>
+    </div>
+  </div>
+  <div class="controls">← → or A/D to move • Tap left/right side on mobile</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+const W = canvas.width;
+const H = canvas.height;
+const GROUND_Y = H - 70;
+
+let score = 0;
+let lives = 3;
+let timeLeft = 60;
+let gameOver = false;
+let gameStarted = true;
+let lastTime = 0;
+let timeAccumulator = 0;
+let flashScore = 0;
+let flashLife = 0;
+let particles = [];
+
+// === Player ===
+const player = {
+  x: W / 2 - 40,
+  y: GROUND_Y - 100,
+  w: 80,
+  h: 100,
+  speed: 1000,
+  walkFrame: 0,
+  walkTimer: 0,
+  facing: 1,
+  // Basket hitbox (relative to player)
+  basketOffsetX: -10,
+  basketOffsetY: 70,
+  basketW: 100,
+  basketH: 24
+};
+
+function getBasketRect() {
+  return {
+    x: player.x + player.basketOffsetX,
+    y: player.y + player.basketOffsetY,
+    w: player.basketW,
+    h: player.basketH
+  };
+}
+
+// === Trees ===
+const trees = [];
+function createTrees() {
+  trees.length = 0;
+  const positions = [200, 350, 500, 650];
+  for (let i = 0; i < positions.length; i++) {
+    const tree = {
+      x: positions[i],
+      y: GROUND_Y - 200,
+      mangoes: [],
+      maxMangoes: 3 + Math.floor(Math.random() * 4), // 3-6 mangoes
+      dropTimer: 1000 + Math.random() * 2000,
+      seed: i * 137
+    };
+    // Initial mango spots on tree
+    for (let j = 0; j < tree.maxMangoes; j++) {
+      tree.mangoes.push({
+        offX: (Math.random() - 0.5) * 110,
+        offY: 30 + Math.random() * 60,
+        attached: true,
+        regenTimer: 0
+      });
+    }
+    trees.push(tree);
+  }
+}
+
+const fallingMangoes = [];
+
+// === Input ===
+const keys = {};
+window.addEventListener('keydown', (e) => {
+  keys[e.key.toLowerCase()] = true;
+  if (['arrowleft','arrowright','a','d',' '].includes(e.key.toLowerCase())) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+let touchDir = 0;
+function handleTouch(e) {
+  e.preventDefault();
+  if (e.touches.length === 0) { touchDir = 0; return; }
+  const rect = canvas.getBoundingClientRect();
+  const x = e.touches[0].clientX - rect.left;
+  const canvasX = (x / rect.width) * W;
+  touchDir = canvasX < W / 2 ? -1 : 1;
+}
+canvas.addEventListener('touchstart', handleTouch, { passive: false });
+canvas.addEventListener('touchmove', handleTouch, { passive: false });
+canvas.addEventListener('touchend', (e) => { e.preventDefault(); touchDir = 0; }, { passive: false });
+
+// === Drawing helpers ===
+function rect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(Math.floor(x), Math.floor(y), Math.ceil(w), Math.ceil(h));
+}
+
+function pixelCircle(cx, cy, r, color) {
+  ctx.fillStyle = color;
+  const step = 4;
+  cx = Math.floor(cx); cy = Math.floor(cy);
+  for (let y = -r; y <= r; y += step) {
+    for (let x = -r; x <= r; x += step) {
+      if (x*x + y*y <= r*r) {
+        ctx.fillRect(cx + x, cy + y, step, step);
+      }
+    }
+  }
+}
+
+// === Player sprite (long-hair girl with basket) ===
+function drawPlayer() {
+  const px = player.x;
+  const py = player.y;
+  const S = 2; // pixel scale
+  const p = (x, y, w, h, c) => rect(px + x * S, py + y * S, w * S, h * S, c);
+
+  // Walk bob
+  const bob = Math.floor(player.walkFrame) % 2 === 0 ? 0 : -1;
+
+  // Palette
+  const SKIN = '#ffd9b3', SKIN_D = '#e0a878';
+  const HAIR = '#3a2418', HAIR_L = '#5a3826', HAIR_TIP = '#7a4a30';
+  const DRESS = '#ff5b8a', DRESS_D = '#c93668', DRESS_L = '#ffa3c1';
+  const SHOE = '#3a2010';
+
+  // === Long flowing hair (back layer) ===
+  p(4, 4 + bob, 32, 6, HAIR);
+  p(2, 8 + bob, 36, 8, HAIR);
+  p(0, 14 + bob, 4, 28, HAIR);
+  p(36, 14 + bob, 4, 28, HAIR);
+  p(2, 14 + bob, 36, 22, HAIR);
+  p(0, 38 + bob, 4, 8, HAIR_L);
+  p(36, 38 + bob, 4, 8, HAIR_L);
+  p(0, 44 + bob, 4, 4, HAIR_TIP);
+  p(36, 44 + bob, 4, 4, HAIR_TIP);
+
+  // === Face ===
+  p(8, 10 + bob, 24, 18, SKIN);
+  p(8, 26 + bob, 24, 2, SKIN_D);
+
+  // Hair fringe (front)
+  p(6, 8 + bob, 28, 6, HAIR);
+  p(10, 12 + bob, 4, 4, HAIR_L);
+  p(26, 12 + bob, 4, 4, HAIR_L);
+
+  // Eyes
+  p(12, 16 + bob, 3, 4, '#1a1a1a');
+  p(25, 16 + bob, 3, 4, '#1a1a1a');
+  p(13, 17 + bob, 1, 1, '#fff');
+  p(26, 17 + bob, 1, 1, '#fff');
+
+  // Blush
+  p(10, 22 + bob, 3, 2, '#ff9999');
+  p(27, 22 + bob, 3, 2, '#ff9999');
+
+  // Mouth
+  p(18, 23 + bob, 4, 2, '#c44569');
+
+  // Neck
+  p(16, 28 + bob, 8, 4, SKIN_D);
+
+  // === Dress (no bob - stays put) ===
+  p(6, 32, 28, 4, DRESS_L); // collar
+  p(4, 36, 32, 22, DRESS);
+  p(4, 56, 32, 4, DRESS_D);
+  // Flair skirt
+  p(2, 50, 36, 10, DRESS);
+  p(2, 58, 36, 2, DRESS_D);
+
+  // Dress polka dots
+  p(10, 42, 2, 2, DRESS_L);
+  p(20, 46, 2, 2, DRESS_L);
+  p(28, 40, 2, 2, DRESS_L);
+  p(14, 52, 2, 2, DRESS_L);
+
+  // Arms forward holding basket
+  p(0, 38, 6, 14, SKIN);
+  p(34, 38, 6, 14, SKIN);
+  p(0, 50, 8, 6, SKIN_D); // hand
+  p(32, 50, 8, 6, SKIN_D);
+
+  // Legs
+  p(12, 60, 6, 8, SKIN);
+  p(22, 60, 6, 8, SKIN);
+
+  // Shoes
+  p(10, 66, 10, 4, SHOE);
+  p(20, 66, 10, 4, SHOE);
+
+  // === Basket ===
+  drawBasket(px - 10, py + 70);
+}
+
+function drawBasket(bx, by) {
+  const BASKET = '#a0641e';
+  const BASKET_D = '#6e4214';
+  const BASKET_L = '#c98839';
+  const BASKET_X = '#8b5523';
+
+  // Handle (drawn behind body)
+  rect(bx + 10, by - 14, 6, 14, BASKET_D);
+  rect(bx + 84, by - 14, 6, 14, BASKET_D);
+  rect(bx + 10, by - 18, 80, 6, BASKET_D);
+  rect(bx + 14, by - 14, 2, 10, BASKET);
+  rect(bx + 86, by - 14, 2, 10, BASKET);
+
+  // Rim (top)
+  rect(bx, by, 100, 6, BASKET_D);
+  rect(bx + 2, by + 2, 96, 2, BASKET_L);
+
+  // Body
+  rect(bx + 4, by + 6, 92, 18, BASKET);
+
+  // Weave vertical
+  for (let i = 0; i < 11; i++) {
+    rect(bx + 6 + i * 8, by + 6, 2, 18, BASKET_X);
+  }
+  // Weave horizontal
+  rect(bx + 4, by + 12, 92, 2, BASKET_D);
+  rect(bx + 4, by + 18, 92, 2, BASKET_D);
+
+  // Highlight
+  rect(bx + 4, by + 6, 92, 2, BASKET_L);
+
+  // Bottom curve / shadow
+  rect(bx + 6, by + 22, 88, 4, BASKET_D);
+  rect(bx + 10, by + 26, 80, 2, BASKET_D);
+}
+
+// === Tree ===
+function drawTree(tree) {
+  const tx = tree.x;
+  const ty = tree.y;
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath();
+  ctx.ellipse(tx, GROUND_Y + 6, 80, 12, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Trunk
+  rect(tx - 16, ty + 70, 32, GROUND_Y - (ty + 70), '#6e4214');
+  rect(tx - 14, ty + 70, 8, GROUND_Y - (ty + 70), '#a07040'); // highlight
+  rect(tx + 8, ty + 70, 8, GROUND_Y - (ty + 70), '#4a2c0c'); // shadow
+
+  // Bark texture
+  for (let i = 0; i < 5; i++) {
+    rect(tx - 8, ty + 90 + i * 28, 12, 4, '#4a2c0c');
+    rect(tx + 4, ty + 100 + i * 30, 6, 3, '#4a2c0c');
+  }
+
+  // Foliage clusters
+  const foliage = [
+    {x: -55, y: 20, r: 40, c: '#2d5a1f'},
+    {x: 55, y: 20, r: 40, c: '#2d5a1f'},
+    {x: -35, y: -10, r: 44, c: '#3d7a2a'},
+    {x: 35, y: -10, r: 44, c: '#3d7a2a'},
+    {x: 0, y: -30, r: 50, c: '#3d7a2a'},
+    {x: 0, y: 10, r: 46, c: '#4a8a36'},
+    {x: -20, y: 30, r: 38, c: '#4a8a36'},
+    {x: 20, y: 30, r: 38, c: '#4a8a36'},
+  ];
+  for (const f of foliage) {
+    pixelCircle(tx + f.x, ty + f.y, f.r, f.c);
+  }
+  // Highlights
+  pixelCircle(tx - 25, ty - 25, 14, '#5fb83d');
+  pixelCircle(tx + 25, ty - 15, 12, '#5fb83d');
+  pixelCircle(tx - 40, ty + 5, 8, '#5fb83d');
+  pixelCircle(tx + 40, ty + 25, 10, '#5fb83d');
+
+  // Mangoes attached
+  for (const m of tree.mangoes) {
+    if (m.attached) {
+      drawMango(tx + m.offX, ty + m.offY);
+    }
+  }
+}
+
+function drawMango(x, y) {
+  x = Math.floor(x); y = Math.floor(y);
+  // Body
+  rect(x - 10, y - 6, 20, 16, '#ff8c1a');
+  rect(x - 8, y - 8, 16, 20, '#ff8c1a');
+  // Reddish blush
+  rect(x + 2, y - 6, 6, 8, '#ff5a1a');
+  rect(x + 4, y - 8, 4, 6, '#e63a0a');
+  // Highlight
+  rect(x - 6, y - 4, 4, 4, '#ffd966');
+  rect(x - 4, y - 6, 2, 2, '#ffea99');
+  // Shadow
+  rect(x - 8, y + 8, 16, 2, '#cc5c0a');
+  rect(x + 4, y + 4, 4, 6, '#cc5c0a');
+  // Stem
+  rect(x - 1, y - 10, 2, 3, '#3a2418');
+  rect(x, y - 11, 2, 1, '#5a3826');
+}
+
+function drawSplatMango(x, y, age) {
+  x = Math.floor(x); y = Math.floor(y);
+  const a = 1 - age;
+  ctx.globalAlpha = a;
+  rect(x - 14, y - 2, 28, 6, '#cc5c0a');
+  rect(x - 16, y, 32, 4, '#ff8c1a');
+  rect(x - 8, y - 4, 4, 4, '#ff5a1a');
+  rect(x + 6, y - 4, 4, 4, '#ff5a1a');
+  ctx.globalAlpha = 1;
+}
+
+// === Background ===
+function drawBackground() {
+  // Sky gradient
+  const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  sky.addColorStop(0, '#5fa8d8');
+  sky.addColorStop(0.6, '#a8d8ee');
+  sky.addColorStop(1, '#d8eef5');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+
+  // Sun
+  pixelCircle(720, 80, 36, '#ffe680');
+  pixelCircle(720, 80, 28, '#fff4b3');
+  pixelCircle(720, 80, 16, '#ffffe0');
+
+  // Distant mountains
+  pixelCircle(80, GROUND_Y - 20, 100, '#7a96a8');
+  pixelCircle(250, GROUND_Y - 10, 80, '#88a4b6');
+  pixelCircle(550, GROUND_Y - 30, 120, '#7a96a8');
+
+  // Hills
+  pixelCircle(150, GROUND_Y, 90, '#7eaa5a');
+  pixelCircle(450, GROUND_Y + 5, 110, '#88b86a');
+  pixelCircle(680, GROUND_Y, 100, '#7eaa5a');
+
+  // Clouds
+  drawCloud(120, 60);
+  drawCloud(400, 90);
+  drawCloud(580, 50);
+
+  // Ground
+  const ground = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+  ground.addColorStop(0, '#6da838');
+  ground.addColorStop(1, '#4a7a22');
+  ctx.fillStyle = ground;
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  // Grass tufts
+  for (let i = 0; i < 50; i++) {
+    const gx = (i * 19 + 7) % W;
+    rect(gx, GROUND_Y + 2, 2, 4, '#4a7a22');
+    rect(gx + 3, GROUND_Y + 5, 2, 3, '#3a5a18');
+    rect(gx - 2, GROUND_Y + 8, 2, 2, '#5a8a32');
+  }
+
+  // Flowers
+  const flowerSpots = [60, 280, 410, 600, 770];
+  for (const fx of flowerSpots) {
+    rect(fx, GROUND_Y + 20, 3, 3, '#ffeb78');
+    rect(fx - 1, GROUND_Y + 19, 1, 1, '#ff8c1a');
+    rect(fx + 5, GROUND_Y + 30, 3, 3, '#ff99cc');
+  }
+}
+
+function drawCloud(cx, cy) {
+  const C = 'rgba(255,255,255,0.95)';
+  pixelCircle(cx, cy, 18, C);
+  pixelCircle(cx + 18, cy + 4, 14, C);
+  pixelCircle(cx - 18, cy + 4, 14, C);
+  pixelCircle(cx + 8, cy - 8, 14, C);
+  pixelCircle(cx - 10, cy - 4, 14, C);
+}
+
+// === Update ===
+function update(dt) {
+  if (gameOver) return;
+
+  // Player movement
+  let dir = 0;
+  if (keys['arrowleft'] || keys['a']) dir -= 1;
+  if (keys['arrowright'] || keys['d']) dir += 1;
+  if (touchDir !== 0) dir = touchDir;
+
+  player.x += dir * player.speed * dt;
+  player.x = Math.max(-10, Math.min(W - player.w + 10, player.x));
+  if (dir !== 0) player.facing = dir;
+
+  // Walk anim
+  if (dir !== 0) {
+    player.walkTimer += dt;
+    if (player.walkTimer > 0.12) {
+      player.walkTimer = 0;
+      player.walkFrame++;
+    }
+  } else {
+    player.walkFrame = 0;
+  }
+
+  // Trees: drop mangoes (only one falling at a time across all trees)
+  for (const tree of trees) {
+    tree.dropTimer -= dt * 1000;
+    if (tree.dropTimer <= 0 && fallingMangoes.filter(m => m.splat === 0).length === 0) {
+      tree.dropTimer = 1200 + Math.random() * 1800;
+      const attached = tree.mangoes.filter(m => m.attached);
+      if (attached.length > 0) {
+        const m = attached[Math.floor(Math.random() * attached.length)];
+        m.attached = false;
+        m.regenTimer = 0;
+        fallingMangoes.push({
+          x: tree.x + m.offX,
+          y: tree.y + m.offY,
+          vx: (Math.random() - 0.5) * 30,
+          vy: 30,
+          rot: 0,
+          rotSpeed: (Math.random() - 0.5) * 4,
+          ref: m,
+          tree: tree,
+          splat: 0
+        });
+      }
+    } else if (tree.dropTimer <= 0) {
+      // Another mango is falling — keep timer near zero so this tree drops as soon as it's free
+      tree.dropTimer = 200 + Math.random() * 300;
+    }
+
+    // Regen
+    for (const m of tree.mangoes) {
+      if (!m.attached) {
+        m.regenTimer += dt;
+        if (m.regenTimer > 3.5) {
+          m.attached = true;
+          // New random spot
+          m.offX = (Math.random() - 0.5) * 110;
+          m.offY = 30 + Math.random() * 60;
+        }
+      }
+    }
+  }
+
+  // Falling mangoes
+  const basket = getBasketRect();
+  for (let i = fallingMangoes.length - 1; i >= 0; i--) {
+    const m = fallingMangoes[i];
+
+    if (m.splat > 0) {
+      m.splat += dt * 2;
+      if (m.splat > 1) {
+        fallingMangoes.splice(i, 1);
+      }
+      continue;
+    }
+
+    m.vy += 320 * dt;
+    m.x += m.vx * dt;
+    m.y += m.vy * dt;
+    m.rot += m.rotSpeed * dt;
+
+    // Catch detection (basket opening - top portion)
+    const catchY = basket.y + 4;
+    const catchH = 12;
+    if (m.y + 8 >= catchY && m.y - 8 <= catchY + catchH &&
+        m.x + 8 >= basket.x + 6 && m.x - 8 <= basket.x + basket.w - 6) {
+      score += 10;
+      flashScore = 1;
+      // Sparkle particles
+      for (let p = 0; p < 8; p++) {
+        particles.push({
+          x: m.x, y: m.y,
+          vx: (Math.random() - 0.5) * 200,
+          vy: -100 - Math.random() * 100,
+          life: 1,
+          color: ['#ffd966', '#ffeb78', '#ff8c1a'][Math.floor(Math.random() * 3)]
+        });
+      }
+      fallingMangoes.splice(i, 1);
+      continue;
+    }
+
+    // Hit ground
+    if (m.y >= GROUND_Y - 4) {
+      m.y = GROUND_Y - 4;
+      m.splat = 0.01;
+      lives--;
+      flashLife = 1;
+      // Splat particles
+      for (let p = 0; p < 6; p++) {
+        particles.push({
+          x: m.x, y: m.y,
+          vx: (Math.random() - 0.5) * 150,
+          vy: -50 - Math.random() * 80,
+          life: 0.6,
+          color: '#cc5c0a'
+        });
+      }
+      if (lives <= 0) {
+        endGame(false);
+      }
+    }
+  }
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.vy += 400 * dt;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt * 1.5;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // Timer
+  timeAccumulator += dt;
+  if (timeAccumulator >= 1) {
+    timeAccumulator -= 1;
+    timeLeft--;
+    if (timeLeft <= 0) {
+      timeLeft = 0;
+      endGame(true);
+    }
+  }
+
+  // HUD
+  document.getElementById('score').textContent = score;
+  document.getElementById('lives').textContent = lives;
+  document.getElementById('time').textContent = timeLeft;
+
+  flashScore = Math.max(0, flashScore - dt * 3);
+  flashLife = Math.max(0, flashLife - dt * 3);
+}
+
+// === Draw ===
+function draw() {
+  drawBackground();
+
+  // Trees
+  for (const tree of trees) drawTree(tree);
+
+  // Falling mangoes
+  for (const m of fallingMangoes) {
+    if (m.splat > 0) {
+      drawSplatMango(m.x, m.y, m.splat);
+    } else {
+      ctx.save();
+      ctx.translate(m.x, m.y);
+      ctx.rotate(m.rot);
+      drawMango(0, 0);
+      ctx.restore();
+    }
+  }
+
+  // Player
+  drawPlayer();
+
+  // Particles
+  for (const p of particles) {
+    ctx.globalAlpha = p.life;
+    rect(p.x - 2, p.y - 2, 4, 4, p.color);
+    ctx.globalAlpha = 1;
+  }
+
+  // Flashes
+  if (flashScore > 0) {
+    ctx.fillStyle = `rgba(255, 235, 120, ${flashScore * 0.25})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  if (flashLife > 0) {
+    ctx.fillStyle = `rgba(255, 60, 60, ${flashLife * 0.35})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function endGame(timeUp) {
+  gameOver = true;
+  const overlay = document.getElementById('overlay');
+  document.getElementById('overlay-title').textContent = timeUp ? "🎉 TIME'S UP!" : "💔 GAME OVER";
+  document.getElementById('overlay-score').textContent = `Final Score: ${score}`;
+  let msg = '';
+  if (score >= 200) msg = 'Mango Master! 🥭👑';
+  else if (score >= 100) msg = 'Great catching!';
+  else if (score >= 50) msg = 'Nice work!';
+  else msg = 'Keep practicing!';
+  document.getElementById('overlay-msg').textContent = msg;
+  overlay.classList.add('show');
+}
+
+function resetGame() {
+  score = 0;
+  lives = 3;
+  timeLeft = 60;
+  gameOver = false;
+  fallingMangoes.length = 0;
+  particles.length = 0;
+  player.x = W / 2 - 40;
+  createTrees();
+  document.getElementById('overlay').classList.remove('show');
+  lastTime = 0;
+}
+
+function loop(now) {
+  if (!lastTime) lastTime = now;
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+
+  update(dt);
+  draw();
+
+  requestAnimationFrame(loop);
+}
+
+createTrees();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
